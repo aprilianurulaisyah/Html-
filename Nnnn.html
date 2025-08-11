@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Realtime 3D with Three.js — Example</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    html,body{height:100%;margin:0}
+    #app{width:100%;height:100%;overflow:hidden;position:relative;background:#111}
+    canvas{display:block}
+    /* simple UI overlay */
+    .ui {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(255,255,255,0.06);
+      color: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      font-family: system-ui, Roboto, Arial;
+      font-size: 13px;
+      backdrop-filter: blur(6px);
+    }
+    .ui label{display:flex;align-items:center;gap:8px;margin:6px 0}
+    .ui input[type="range"]{width:140px}
+    .credits{position:absolute;right:12px;bottom:12px;color:#888;font-size:12px}
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="ui" id="ui">
+      <div><strong>Realtime 3D demo</strong></div>
+      <label>Color <input type="color" id="color" value="#ff8c42"></label>
+      <label><input type="checkbox" id="wire"> Wireframe</label>
+      <label>Speed <input id="speed" type="range" min="0" max="3" step="0.01" value="0.6"></label>
+      <label>Show helpers <input type="checkbox" id="helpers" checked></label>
+      <div style="margin-top:6px">
+        <button id="add">Add random object</button>
+        <button id="clear">Clear extras</button>
+      </div>
+    </div>
+    <div class="credits">Three.js • OrbitControls • Live update</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.152.2/build/three.module.js';
+    import { OrbitControls } from 'https://unpkg.com/three@0.152.2/examples/jsm/controls/OrbitControls.js';
+
+    const container = document.getElementById('app');
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    // Scene & Camera
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0b0b);
+
+    const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 2000);
+    camera.position.set(2.5, 2.0, 4);
+
+    // Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    // Lights
+    const hemi = new THREE.HemisphereLight(0xaaaaee, 0x222222, 0.6);
+    scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+    dir.position.set(5, 8, 2);
+    dir.castShadow = true;
+    scene.add(dir);
+
+    // Ground
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(50,50),
+      new THREE.MeshStandardMaterial({ color: 0x0f0f10, roughness: 0.9, metalness: 0 })
+    );
+    ground.rotation.x = -Math.PI/2;
+    ground.position.y = -1.2;
+    scene.add(ground);
+
+    // Base group for objects
+    const group = new THREE.Group();
+    scene.add(group);
+
+    // core material (will reflect UI color & wireframe)
+    let material = new THREE.MeshStandardMaterial({ color: 0xff8c42, metalness: 0.3, roughness: 0.4 });
+
+    // Create some initial objects (cube, sphere, torus)
+    const cube = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), material.clone());
+    cube.position.x = -1.6;
+    cube.userData.rotationSpeed = 0.6;
+    group.add(cube);
+
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.75, 32, 32), material.clone());
+    sphere.position.x = 0;
+    sphere.userData.rotationSpeed = 0.8;
+    group.add(sphere);
+
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(0.6,0.2,24,64), material.clone());
+    torus.position.x = 1.6;
+    torus.userData.rotationSpeed = 1.1;
+    group.add(torus);
+
+    // Grid & Axes helpers
+    const grid = new THREE.GridHelper(10, 20, 0x222222, 0x151515);
+    scene.add(grid);
+    const axes = new THREE.AxesHelper(1.6);
+    scene.add(axes);
+
+    // UI element references
+    const colorEl = document.getElementById('color');
+    const wireEl = document.getElementById('wire');
+    const speedEl = document.getElementById('speed');
+    const helpersEl = document.getElementById('helpers');
+    const addBtn = document.getElementById('add');
+    const clearBtn = document.getElementById('clear');
+
+    // Update material color & wireframe for all meshes in group
+    function updateMaterialSettings() {
+      const newColor = new THREE.Color(colorEl.value);
+      group.traverse((o) => {
+        if (o.isMesh) {
+          o.material.color.copy(newColor);
+          o.material.wireframe = wireEl.checked;
+          o.material.needsUpdate = true;
+        }
+      });
+    }
+    colorEl.addEventListener('input', updateMaterialSettings);
+    wireEl.addEventListener('change', updateMaterialSettings);
+
+    // Toggle helpers
+    helpersEl.addEventListener('change', () => {
+      grid.visible = helpersEl.checked;
+      axes.visible = helpersEl.checked;
+    });
+
+    // Add random object
+    function addRandomObject() {
+      const r = Math.random();
+      let geo;
+      if (r < 0.33) geo = new THREE.BoxGeometry(0.6,0.6,0.6);
+      else if (r < 0.66) geo = new THREE.ConeGeometry(0.5,0.9,24);
+      else geo = new THREE.DodecahedronGeometry(0.5);
+
+      const m = material.clone();
+      m.color = new THREE.Color(Math.random()*0xffffff);
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set((Math.random()-0.5)*4, (Math.random()*0.8)+-0.2, (Math.random()-0.5)*2);
+      mesh.userData.rotationSpeed = 0.2 + Math.random()*1.6;
+      group.add(mesh);
+    }
+    addBtn.addEventListener('click', addRandomObject);
+
+    // Clear extras (keep first 3)
+    clearBtn.addEventListener('click', () => {
+      const keep = 3;
+      let count = 0;
+      const toRemove = [];
+      for (const child of group.children) {
+        if (count >= keep) toRemove.push(child);
+        count++;
+      }
+      toRemove.forEach(c => group.remove(c));
+    });
+
+    // Animation loop
+    let last = performance.now();
+    function animate(now) {
+      const dt = (now - last) / 1000; last = now;
+      const globalSpeed = parseFloat(speedEl.value);
+
+      group.children.forEach((mesh, i) => {
+        const s = (mesh.userData.rotationSpeed ?? 0.6) * globalSpeed;
+        mesh.rotation.y += dt * s;
+        mesh.rotation.x += dt * s * 0.3;
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    // Resize handling
+    function onResize() {
+      const w = container.clientWidth, h = container.clientHeight;
+      camera.aspect = w/h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w,h);
+    }
+    window.addEventListener('resize', onResize, { passive: true });
+
+    // Initial call to apply UI state
+    updateMaterialSettings();
+    grid.visible = helpersEl.checked;
+    axes.visible = helpersEl.checked;
+
+    // Helpful: expose scene to window for debugging from devtools
+    window.__scene = scene;
+    window.__renderer = renderer;
+    window.__camera = camera;
+    window.__threeGroup = group;
+
+  </script>
+</body>
+</html>
